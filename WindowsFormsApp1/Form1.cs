@@ -2,198 +2,289 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
+using System.Windows.Forms.DataVisualization.Charting;
 
 namespace WindowsFormsApp1
 {
     public partial class Form1 : Form
     {
+        List<double> X = new List<double>();
+        List<double> Y = new List<double>();
+
+        double[] polyCoeffs;
+        CubicSpline spline;
+
         public Form1()
         {
             InitializeComponent();
-            BuildSpline();
+            FillDefaultPoints();
         }
 
-        // -----------------------------
-        // 1. Узлы интерполяции (вариант 5)
-        // -----------------------------
-        double[] X = { 5, 7, 9, 11, 12 };
-        double[] Y = { 3, -2, -2, 4, 15 };
-
-        // -----------------------------
-        // 2. Коэффициенты многочлена (вариант 5)
-        // P(x) = 3180 -1433x +243.5x^2 -18x^3 +0.5x^4
-        // -----------------------------
-        double[] PolyA = { 3180, -1433, 243.5, -18, 0.5 };
-
-        // -----------------------------
-        // 3. Коэффициенты кубического сплайна
-        // -----------------------------
-        double[] Sa, Sb, Sc, Sd;
-
-        // -----------------------------
-        // 4. Построение натурального кубического сплайна
-        // -----------------------------
-        void BuildSpline()
+        // ============================
+        // 1. Таблица X,Y
+        // ============================
+        void FillDefaultPoints()
         {
-            int n = X.Length;
+            dataGridView1.Rows.Clear();
+            dataGridView1.Columns.Clear();
 
-            Sa = new double[n - 1];
-            Sb = new double[n - 1];
-            Sc = new double[n];
-            Sd = new double[n - 1];
+            dataGridView1.Columns.Add("colX", "X");
+            dataGridView1.Columns.Add("colY", "Y");
 
-            double[] h = new double[n - 1];
-            for (int i = 0; i < n - 1; i++)
-                h[i] = X[i + 1] - X[i];
+            double[] X0 = { 5, 7, 9, 11, 12 };
+            double[] Y0 = { 3, -2, -2, 4, 15 };
 
-            double[] alpha = new double[n];
-            double[] beta = new double[n];
+            for (int i = 0; i < X0.Length; i++)
+                dataGridView1.Rows.Add(X0[i], Y0[i]);
+        }
 
-            alpha[0] = 0;
-            beta[0] = 0;
+        void ReadTable()
+        {
+            X.Clear();
+            Y.Clear();
 
-            for (int i = 1; i < n - 1; i++)
+            foreach (DataGridViewRow row in dataGridView1.Rows)
             {
-                double A = h[i - 1];
-                double C = 2 * (h[i - 1] + h[i]);
-                double B = h[i];
-                double F = 6 * ((Y[i + 1] - Y[i]) / h[i] - (Y[i] - Y[i - 1]) / h[i - 1]);
+                if (row.Cells[0].Value == null || row.Cells[1].Value == null)
+                    continue;
 
-                double z = A * alpha[i - 1] + C;
-                alpha[i] = -B / z;
-                beta[i] = (F - A * beta[i - 1]) / z;
-            }
-
-            Sc[n - 1] = 0;
-
-            for (int i = n - 2; i >= 0; i--)
-                Sc[i] = alpha[i] * Sc[i + 1] + beta[i];
-
-            for (int i = 0; i < n - 1; i++)
-            {
-                Sa[i] = Y[i];
-                Sb[i] = (Y[i + 1] - Y[i]) / h[i] - h[i] * (2 * Sc[i] + Sc[i + 1]) / 6;
-                Sd[i] = (Sc[i + 1] - Sc[i]) / h[i];
-                Sc[i] = Sc[i] / 2;
+                X.Add(Convert.ToDouble(row.Cells[0].Value));
+                Y.Add(Convert.ToDouble(row.Cells[1].Value));
             }
         }
 
-        // -----------------------------
-        // 5. Интерполяционный многочлен
-        // -----------------------------
-        double Poly(double x)
+        // ============================
+        // 2. Кнопка "Построить"
+        // ============================
+        private void btnPlot_Click(object sender, EventArgs e)
         {
-            double s = 0;
-            for (int i = 0; i < PolyA.Length; i++)
-                s += PolyA[i] * Math.Pow(x, i);
-            return s;
-        }
-
-        double Poly1(double x)
-        {
-            double s = 0;
-            for (int i = 1; i < PolyA.Length; i++)
-                s += i * PolyA[i] * Math.Pow(x, i - 1);
-            return s;
-        }
-
-        double Poly2(double x)
-        {
-            double s = 0;
-            for (int i = 2; i < PolyA.Length; i++)
-                s += i * (i - 1) * PolyA[i] * Math.Pow(x, i - 2);
-            return s;
-        }
-
-        // -----------------------------
-        // 6. Кубический сплайн
-        // -----------------------------
-        int FindInterval(double x)
-        {
-            for (int i = 0; i < X.Length - 1; i++)
-                if (x >= X[i] && x <= X[i + 1])
-                    return i;
-            return X.Length - 2;
-        }
-
-        double Spline(double x)
-        {
-            int i = FindInterval(x);
-            double dx = x - X[i];
-            return Sa[i] + Sb[i] * dx + Sc[i] * dx * dx + Sd[i] * dx * dx * dx;
-        }
-
-        double Spline1(double x)
-        {
-            int i = FindInterval(x);
-            double dx = x - X[i];
-            return Sb[i] + 2 * Sc[i] * dx + 3 * Sd[i] * dx * dx;
-        }
-
-        double Spline2(double x)
-        {
-            int i = FindInterval(x);
-            double dx = x - X[i];
-            return 2 * Sc[i] + 6 * Sd[i] * dx;
-        }
-
-        // Пустые обработчики чекбоксов можно оставить
-        private void checkP1_CheckedChanged(object sender, EventArgs e) { }
-        private void checkP2_CheckedChanged(object sender, EventArgs e) { }
-        private void checkP3_CheckedChanged(object sender, EventArgs e) { }
-        private void checkP4_CheckedChanged(object sender, EventArgs e) { }
-
-        // -----------------------------
-        // 7. Построение графиков + погрешности
-        // -----------------------------
-        private void buttonCompute_Click(object sender, EventArgs e)
-        {
+            ReadTable();
             chart1.Series.Clear();
 
-            double[] steps = { 0.1, 0.01, 0.001 };
+            double h = double.Parse(txtH.Text.Replace(",", "."));
 
-            foreach (double step in steps)
+            // Интерполяционный многочлен
+            if (chkPoly.Checked)
             {
-                List<double> errors = new List<double>();
+                polyCoeffs = InterpolationPolynomial();
+                PlotPolynomial();
+            }
 
-                var p1 = checkP1.Checked ? chart1.Series.Add($"P'(x), h={step}") : null;
-                var p2 = checkP2.Checked ? chart1.Series.Add($"P''(x), h={step}") : null;
-                var s1 = checkP3.Checked ? chart1.Series.Add($"S'(x), h={step}") : null;
-                var s2 = checkP4.Checked ? chart1.Series.Add($"S''(x), h={step}") : null;
+            // Сплайн
+            if (chkSpline.Checked)
+            {
+                spline = CubicSpline.Build(X.ToArray(), Y.ToArray());
+                PlotSpline();
+            }
 
-                if (p1 != null) p1.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Line;
-                if (p2 != null) p2.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Line;
-                if (s1 != null) s1.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Line;
-                if (s2 != null) s2.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Line;
+            // Аналитические производные
+            if (chkAnalytic.Checked)
+            {
+                if (polyCoeffs != null) PlotAnalyticPolyDerivatives();
+                if (spline != null) PlotAnalyticSplineDerivatives();
+            }
 
-                for (double x = X[0]; x <= X[X.Length - 1]; x += step)
-                {
-                    if (p1 != null) p1.Points.AddXY(x, Poly1(x));
-                    if (p2 != null) p2.Points.AddXY(x, Poly2(x));
-                    if (s1 != null) s1.Points.AddXY(x, Spline1(x));
-                    if (s2 != null) s2.Points.AddXY(x, Spline2(x));
+            // Численные производные
+            if (chkNumeric.Checked)
+            {
+                if (polyCoeffs != null) PlotNumericPolyDerivatives(h);
+                if (spline != null) PlotNumericSplineDerivatives(h);
+            }
 
-                    if (p1 != null && s1 != null)
-                    {
-                        double exact = Poly1(x);
-                        double approx = Spline1(x);
-                        double err = Math.Abs(exact - approx);
-                        errors.Add(err);
-                    }
-                }
+            ComputeErrors(h);
+        }
 
-                if (p1 != null && s1 != null && errors.Count > 0)
-                {
-                    double maxErr = errors.Max();
-                    double avgErr = errors.Average();
-                    MessageBox.Show($"h = {step}\nМакс. ошибка = {maxErr}\nСредняя ошибка = {avgErr}");
-                }
+        // ============================
+        // 3. Построение графиков
+        // ============================
+
+        void PlotPolynomial()
+        {
+            var s = chart1.Series.Add("P(x)");
+            s.ChartType = SeriesChartType.Line;
+
+            double xmin = X.Min();
+            double xmax = X.Max();
+
+            for (double x = xmin; x <= xmax; x += 0.01)
+                s.Points.AddXY(x, PolyEval(polyCoeffs, x));
+        }
+
+        void PlotSpline()
+        {
+            var s = chart1.Series.Add("S(x)");
+            s.ChartType = SeriesChartType.Line;
+
+            double xmin = X.Min();
+            double xmax = X.Max();
+
+            for (double x = xmin; x <= xmax; x += 0.01)
+                s.Points.AddXY(x, spline.Evaluate(x));
+        }
+
+        void PlotAnalyticPolyDerivatives()
+        {
+            var s1 = chart1.Series.Add("P'(x) аналитическая");
+            s1.ChartType = SeriesChartType.Line;
+
+            var s2 = chart1.Series.Add("P''(x) аналитическая");
+            s2.ChartType = SeriesChartType.Line;
+
+            double xmin = X.Min();
+            double xmax = X.Max();
+
+            for (double x = xmin; x <= xmax; x += 0.01)
+            {
+                s1.Points.AddXY(x, PolyDer1(x));
+                s2.Points.AddXY(x, PolyDer2(x));
             }
         }
 
-        private void chart1_Click(object sender, EventArgs e)
+        void PlotAnalyticSplineDerivatives()
         {
-            // ничего не делаем
+            var s1 = chart1.Series.Add("S'(x) аналитическая");
+            s1.ChartType = SeriesChartType.Line;
+
+            var s2 = chart1.Series.Add("S''(x) аналитическая");
+            s2.ChartType = SeriesChartType.Line;
+
+            double xmin = X.Min();
+            double xmax = X.Max();
+
+            for (double x = xmin; x <= xmax; x += 0.01)
+            {
+                s1.Points.AddXY(x, spline.EvaluateDer1(x));
+                s2.Points.AddXY(x, spline.EvaluateDer2(x));
+            }
+        }
+
+        void PlotNumericPolyDerivatives(double h)
+        {
+            var s1 = chart1.Series.Add("P'(x) численная");
+            s1.ChartType = SeriesChartType.Line;
+
+            var s2 = chart1.Series.Add("P''(x) численная");
+            s2.ChartType = SeriesChartType.Line;
+
+            double xmin = X.Min();
+            double xmax = X.Max();
+
+            for (double x = xmin + h; x <= xmax - h; x += 0.01)
+            {
+                s1.Points.AddXY(x, Der1Numeric(xx => PolyEval(polyCoeffs, xx), x, h));
+                s2.Points.AddXY(x, Der2Numeric(xx => PolyEval(polyCoeffs, xx), x, h));
+            }
+        }
+
+        void PlotNumericSplineDerivatives(double h)
+        {
+            var s1 = chart1.Series.Add("S'(x) численная");
+            s1.ChartType = SeriesChartType.Line;
+
+            var s2 = chart1.Series.Add("S''(x) численная");
+            s2.ChartType = SeriesChartType.Line;
+
+            double xmin = X.Min();
+            double xmax = X.Max();
+
+            for (double x = xmin + h; x <= xmax - h; x += 0.01)
+            {
+                s1.Points.AddXY(x, Der1Numeric(spline.Evaluate, x, h));
+                s2.Points.AddXY(x, Der2Numeric(spline.Evaluate, x, h));
+            }
+        }
+
+        // ============================
+        // 4. Численные производные
+        // ============================
+
+        double Der1Numeric(Func<double, double> f, double x, double h)
+            => (f(x + h) - f(x - h)) / (2 * h);
+
+        double Der2Numeric(Func<double, double> f, double x, double h)
+            => (f(x + h) - 2 * f(x) + f(x - h)) / (h * h);
+
+        // ============================
+        // 5. Ошибки
+        // ============================
+
+        void ComputeErrors(double h)
+        {
+            double xmin = X.Min();
+            double xmax = X.Max();
+
+            List<double> errors = new List<double>();
+
+            if (polyCoeffs != null)
+            {
+                for (double x = xmin + h; x <= xmax - h; x += 0.01)
+                {
+                    double exact = PolyDer1(x);
+                    double numeric = Der1Numeric(xx => PolyEval(polyCoeffs, xx), x, h);
+                    errors.Add(Math.Abs(exact - numeric));
+                }
+            }
+
+            if (errors.Count > 0)
+                lblErrors.Text = $"Max = {errors.Max():F6}, Mean = {errors.Average():F6}";
+        }
+
+        // ============================
+        // 6. Функции из лабы 3
+        // ============================
+
+        double[] InterpolationPolynomial()
+        {
+            int n = X.Count;
+            float[,] A = new float[n, n];
+            float[] b = new float[n];
+
+            for (int i = 0; i < n; i++)
+            {
+                float val = 1f;
+                for (int j = 0; j < n; j++)
+                {
+                    A[i, j] = val;
+                    val *= (float)X[i];
+                }
+                b[i] = (float)Y[i];
+            }
+
+            float[] res = GaussMethod.SelectByLine(A, b);
+            double[] result = new double[n];
+            for (int i = 0; i < n; i++) result[i] = res[i];
+            return result;
+        }
+
+        double PolyEval(double[] a, double x)
+        {
+            double s = 0;
+            double p = 1;
+            for (int i = 0; i < a.Length; i++)
+            {
+                s += a[i] * p;
+                p *= x;
+            }
+            return s;
+        }
+
+        // ============================
+        // 7. Аналитические производные многочлена
+        // ============================
+
+        double PolyDer1(double x)
+        {
+            return polyCoeffs[1]
+                 + 2 * polyCoeffs[2] * x
+                 + 3 * polyCoeffs[3] * x * x
+                 + 4 * polyCoeffs[4] * x * x * x;
+        }
+
+        double PolyDer2(double x)
+        {
+            return 2 * polyCoeffs[2]
+                 + 6 * polyCoeffs[3] * x
+                 + 12 * polyCoeffs[4] * x * x;
         }
     }
 }
